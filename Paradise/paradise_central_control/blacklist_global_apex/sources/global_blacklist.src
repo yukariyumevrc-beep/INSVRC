@@ -1,0 +1,24 @@
+# APEX — list of its own.
+#
+# Managed only from the APEX control panel. Nothing here is shared with
+# blacklist_global_branch or blacklist_global_community, and nothing there
+# reaches this file: adding a name to one list never adds it to another.
+#
+# One entry per line, in either form:
+#   usr_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx | DisplayName
+#   DisplayName
+#
+# Paste a profile link and the robot fills the name in by itself, then keeps
+# it current — it re-reads every id on a schedule, so a griefer who renames
+# is caught. Only DisplayName can be matched in-world; Udon has no access to
+# usr_ ids, which is why an entry with an id but no name yet cannot catch
+# anyone until the robot has resolved it.
+
+[blacklist]
+
+
+# Players the blacklist must never act on, whatever else says otherwise:
+# immunity wins over the blacklist. Staff belong here.
+
+[immune]
+

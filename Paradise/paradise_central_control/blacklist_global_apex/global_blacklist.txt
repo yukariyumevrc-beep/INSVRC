@@ -1,0 +1,6 @@
+# NEW GEN BLACKLIST V3
+# generated 2026-12-06 03:58 UTC by build_blacklist.py - do not edit by hand, edit the source file
+# format: usr_id | DisplayName | note    (any field may be omitted, '#' starts a comment)
+# only DisplayName can be matched in-world: Udon has no access to usr_ ids
+#!count=0
+[blacklist]

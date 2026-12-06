@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Paradise Blacklist Control</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+  /* Tactical telemetry: dark CRT substrate, monospace telemetry, hazard red.
+     Layout is a blueprint grid — 1px gaps over a line-coloured parent. */
+  :root {
+    --sub:    #0A0A0A;   /* deactivated CRT, never pure black */
+    --panel:  #121212;
+    --panel2: #171717;
+    --line:   #2A2A2A;
+    --fg:     #EAEAEA;   /* white phosphor */
+    --dim:    #8A8A8A;
+    --faint:  #5A5A5A;
+    --red:    #E61919;   /* error, destructive, offline — always red */
+    --accent: #E61919;   /* scope colour: red for community, overridden per list */
+    --green:  #4AF626;   /* armed indicator ONLY */
+    color-scheme: dark;
+  }
+
+  /* Each list runs on its own channel, so each gets its own colour: the
+     panel you are looking at should be obvious before you read a word of it.
+     Error red is deliberately left alone, and so is the armed green — a
+     failure must read as a failure on every panel. */
+  :root[data-scope="branch"] { --accent: #2E9BD6; }
+  :root[data-scope="apex"]   { --accent: #9D6BE8; }
+
+  * { box-sizing: border-box; border-radius: 0 !important; }
+
+  html, body { margin: 0; background: var(--sub); }
+
+  body {
+    color: var(--fg);
+    font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    padding-inline: 16px;
+    padding-block: 24px 72px;
+    position: relative;
+  }
+
+  /* electron beam sweep + mechanical grain */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.22) 2px, rgba(0,0,0,.22) 4px);
+    mix-blend-mode: multiply;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; opacity: .035;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+  }
+
+  .wrap { max-width: 1040px; margin: 0 auto; }
+
+  /* ---------- macro header ---------- */
+  .head { border: 1px solid var(--line); border-bottom-width: 2px; padding: 20px 18px 14px; }
+  .kicker {
+    font-size: 10px; letter-spacing: .18em; color: var(--dim);
+    display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px;
+  }
+  h1 {
+    font-family: 'Archivo Black', Impact, sans-serif;
+    font-size: clamp(2.1rem, 7.5vw, 4.6rem);
+    line-height: .88; letter-spacing: -.04em; text-transform: uppercase;
+    margin: 0; text-wrap: balance;
+  }
+  h1 .mark { color: var(--accent); }
+
+  .scope {
+    margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px 16px;
+    align-items: baseline; justify-content: space-between;
+  }
+  .scope-id {
+    font-size: 12px; letter-spacing: .14em; color: var(--fg);
+    border-left: 3px solid var(--accent); padding-left: 10px;
+  }
+  .scope-id b { color: var(--accent); font-weight: 700; }
+  a.jump { color: var(--dim); font-size: 11px; letter-spacing: .12em; text-decoration: none; border-bottom: 1px solid var(--line); }
+  a.jump:hover { color: var(--fg); border-color: var(--accent); }
+
+  /* ---------- telemetry strip ---------- */
+  .telemetry {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+    background: var(--line); border: 1px solid var(--line); border-top: 0;
+  }
+  @media (max-width: 620px) { .telemetry { grid-template-columns: repeat(2, 1fr); } }
+  .cell { background: var(--panel); padding: 12px 14px; min-width: 0; }
+  .cell dt { font-size: 10px; letter-spacing: .16em; color: var(--dim); margin: 0 0 6px; }
+  .cell dd {
+    margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em; overflow-wrap: anywhere;
+  }
+  .cell dd.sm { font-size: 13px; font-weight: 500; letter-spacing: .08em; padding-block: 5px; }
+  .telemetry.inner { border-left: 0; border-right: 0; border-top: 0; }
+  .cell dd.count { font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 700; letter-spacing: .02em; }
+  .on { color: var(--green); }
+  .off { color: var(--red); }
+
+  /* ---------- compartments ---------- */
+  section.unit { border: 1px solid var(--line); border-top: 0; }
+  .unit-head {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--panel2);
+  }
+  .unit-head h2 { font-size: 11px; letter-spacing: .18em; margin: 0; color: var(--fg); font-weight: 700; }
+  .unit-head h2 i { color: var(--accent); font-style: normal; }
+  .unit-body { padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+
+  /* ---------- controls ---------- */
+  .seg { display: inline-flex; border: 1px solid var(--line); }
+  .seg button {
+    border: 0; border-right: 1px solid var(--line); background: var(--panel);
+    color: var(--dim); font-family: inherit; font-size: 10px; letter-spacing: .14em;
+    padding: 7px 13px; cursor: pointer;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover:not([aria-pressed="true"]) { color: var(--fg); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 700; }
+  .seg button.alt[aria-pressed="true"] { background: var(--fg); color: var(--sub); }
+
+  label.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .lab { font-size: 10px; letter-spacing: .16em; color: var(--dim); }
+
+  textarea, input[type="text"], input[type="password"] {
+    font-family: inherit; font-size: 13px; color: var(--fg);
+    background: var(--sub); border: 1px solid var(--line); padding: 10px 12px; width: 100%; min-width: 0;
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
+  :is(textarea, input)::placeholder { color: var(--faint); }
+  :is(textarea, input):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+  button.act {
+    font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: .14em;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--fg);
+    padding: 10px 18px; cursor: pointer;
+  }
+  button.act:hover:not(:disabled) { border-color: var(--fg); }
+  button.act:disabled { opacity: .35; cursor: not-allowed; }
+  button.act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.act.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.act.sm { font-size: 10px; padding: 6px 11px; letter-spacing: .12em; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .grow { flex: 1 1 200px; min-width: 0; }
+
+  /* ---------- data rows ---------- */
+  .rows { display: flex; flex-direction: column; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .rows.scroll { max-height: 440px; overflow-y: auto; }
+  .r { background: var(--panel); padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: center; min-width: 0; }
+  .r .who { flex: 1 1 230px; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+  .r .nm { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+  .r.imm .nm { color: var(--green); }
+  .r .uid { font-size: 10.5px; color: var(--faint); overflow-wrap: anywhere; letter-spacing: .04em; }
+  .r .note { flex-basis: 100%; font-size: 10.5px; color: var(--dim); }
+  .r .acts { display: flex; gap: 6px; flex: none; }
+
+  .tag { font-size: 9.5px; font-weight: 700; letter-spacing: .12em; padding: 3px 7px; white-space: nowrap; border: 1px solid; }
+  .tag.add { color: var(--green); border-color: var(--green); }
+  .tag.dup { color: var(--dim); border-color: var(--line); }
+  .tag.bad { color: var(--red); border-color: var(--red); }
+  .tag.noid { color: var(--fg); border-color: var(--fg); }
+
+  a.lk {
+    font-size: 10px; letter-spacing: .12em; text-decoration: none; color: var(--dim);
+    border: 1px solid var(--line); padding: 5px 9px; white-space: nowrap;
+  }
+  a.lk:hover { color: var(--fg); border-color: var(--fg); }
+  button.del { color: var(--red); border-color: #4a1414; }
+  button.del.armed { background: var(--red); color: #fff; border-color: var(--red); }
+
+  .empty { background: var(--panel); color: var(--faint); font-size: 11px; letter-spacing: .1em; padding: 16px 12px; }
+
+  /* ---------- messages ---------- */
+  .msg { border: 1px solid var(--line); border-left-width: 3px; padding: 10px 13px; font-size: 12px; }
+  .msg.ok { border-left-color: var(--green); color: var(--green); }
+  .msg.err { border-left-color: var(--red); color: var(--red); }
+  .msg.info { border-left-color: var(--dim); color: var(--dim); }
+  .msg a { color: inherit; }
+  .msg b { color: var(--fg); }
+
+  .note-s { font-size: 10.5px; color: var(--faint); line-height: 1.6; letter-spacing: .04em; }
+  /* Paths and ids are long, unbroken strings. Without this they push the whole
+     page wider than the viewport and the body scrolls sideways. */
+  code { font-family: inherit; color: var(--fg); background: var(--panel2); padding: 1px 5px; overflow-wrap: anywhere; }
+  .msg, .note-s, footer p { overflow-wrap: anywhere; }
+
+  details.doc { border-top: 1px solid var(--line); }
+  details.doc > summary { padding: 11px 14px; cursor: pointer; font-size: 10px; letter-spacing: .16em; color: var(--dim); }
+  details.doc > summary:hover { color: var(--fg); }
+  details.doc > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  ol.steps { margin: 0; padding-left: 18px; font-size: 12px; color: var(--dim); line-height: 1.8; }
+  ol.steps b { color: var(--fg); }
+  ol.steps a { color: var(--accent); }
+
+  footer { border: 1px solid var(--line); border-top: 0; padding: 12px 14px; }
+
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="head">
+    <div class="kicker">
+      <span>PARADISE ® MODERATION</span><span>///</span>
+      <span>UNIT <span id="kUnit">—</span></span><span>///</span>
+      <span>REV 3.0</span>
+    </div>
+    <h1>Blacklist<br><span class="mark">Control</span></h1>
+    <div class="scope">
+      <div class="scope-id">SCOPE &nbsp;<b id="scopeName">—</b></div>
+      <a class="jump" id="jumpOther" href="#">&gt;&gt;&gt; SWITCH TO <span id="jumpLabel">—</span></a>
+    </div>
+  </header>
+
+  <dl class="telemetry">
+    <div class="cell"><dt>LISTED</dt><dd id="statCount">—</dd></div>
+    <div class="cell"><dt>ID TRACKED</dt><dd id="statWithId">—</dd></div>
+    <div class="cell"><dt>IMMUNE</dt><dd id="statImmune">—</dd></div>
+    <div class="cell"><dt>LINK</dt><dd class="sm off" id="statLink">OFFLINE</dd></div>
+  </dl>
+
+  <!-- ============ 01 INGEST ============ -->
+  <section class="unit">
+    <div class="unit-head">
+      <h2><i>[</i> 01 / INGEST <i>]</i></h2>
+      <div class="row">
+        <span class="seg" role="group" aria-label="Target list">
+          <button type="button" id="segBlacklist" aria-pressed="true">BLACKLIST</button>
+          <button type="button" id="segImmune" class="alt" aria-pressed="false">IMMUNE</button>
+        </span>
+        <button class="act sm" id="clearBtn" type="button">CLEAR</button>
+      </div>
+    </div>
+    <div class="unit-body">
+      <div id="sectionNote"></div>
+
+      <label class="field" for="pasteBox">
+        <span class="lab">PROFILE LINK / USR ID / DISPLAY NAME &nbsp;—&nbsp; ONE PER LINE, REASON AFTER |</span>
+        <textarea id="pasteBox" spellcheck="false" placeholder="https://vrchat.com/home/user/usr_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx | crashed the bar"></textarea>
+      </label>
+
+      <div id="previewWrap" hidden><div class="rows" id="preview"></div></div>
+
+      <div class="row">
+        <span class="note-s grow" id="addHint">AWAITING INPUT</span>
+        <button class="act go" id="addBtn" type="button" disabled>COMMIT</button>
+      </div>
+
+      <div id="addMsg"></div>
+    </div>
+  </section>
+
+  <!-- ============ 02 REGISTRY ============ -->
+  <section class="unit">
+    <div class="unit-head">
+      <h2><i>[</i> 02 / REGISTRY <i>]</i></h2>
+      <div class="row">
+        <span class="seg" role="group" aria-label="Filter">
+          <button type="button" id="viewAll" aria-pressed="true">ALL</button>
+          <button type="button" id="viewBlacklist" aria-pressed="false">BLACKLIST</button>
+          <button type="button" id="viewImmune" class="alt" aria-pressed="false">IMMUNE</button>
+        </span>
+        <button class="act sm" id="refreshNamesBtn" type="button">RE-SCAN</button>
+        <button class="act sm" id="reloadBtn" type="button">RELOAD</button>
+      </div>
+    </div>
+    <div class="unit-body">
+      <label class="field" for="filterBox">
+        <input type="text" id="filterBox" placeholder="FILTER BY NAME OR ID" spellcheck="false">
+      </label>
+      <div class="rows scroll" id="entries"><div class="empty">READING REGISTRY...</div></div>
+      <p class="note-s" id="listNote"></p>
+      <div id="listMsg"></div>
+    </div>
+  </section>
+
+  <!-- ============ 03 ACTIVITY ============ -->
+  <section class="unit">
+    <div class="unit-head">
+      <h2><i>[</i> 03 / ACTIVITY LOG <i>]</i></h2>
+      <div class="row">
+        <span class="note-s">LAST ROBOT RUN &nbsp;<b id="lastRun" style="color:var(--fg)">—</b></span>
+        <button class="act sm" id="logBtn" type="button">REFRESH</button>
+      </div>
+    </div>
+    <div class="unit-body">
+      <div class="rows scroll" id="activity"><div class="empty">READING LOG...</div></div>
+      <p class="note-s">EVERY CHANGE TO THIS LIST, WHO MADE IT AND WHEN. READ STRAIGHT FROM THE COMMIT HISTORY OF THIS FOLDER, SO IT OUTLIVES THE ACTIONS LOG.</p>
+      <div id="logMsg"></div>
+    </div>
+  </section>
+
+  <!-- ============ 04 NAME SCAN ============ -->
+  <section class="unit">
+    <div class="unit-head">
+      <h2><i>[</i> 04 / NAME SCAN <i>]</i></h2>
+      <button class="act sm" id="scanBtn" type="button">REFRESH</button>
+    </div>
+
+    <dl class="telemetry inner">
+      <div class="cell"><dt>LAST SCAN</dt><dd class="sm" id="scanLast">—</dd></div>
+      <div class="cell"><dt>OUTCOME</dt><dd class="sm" id="scanOutcome">—</dd></div>
+      <div class="cell"><dt>NEXT SCAN IN</dt><dd class="sm" id="scanCountdown">—</dd></div>
+      <div class="cell"><dt>INTERVAL</dt><dd class="sm">EVERY 3H</dd></div>
+    </dl>
+
+    <div class="unit-body">
+      <div id="scanFound"></div>
+      <div class="rows" id="scanRuns"><div class="empty">READING RUN HISTORY...</div></div>
+      <p class="note-s">
+        THE ROBOT RE-READS EVERY USR ID ON A SCHEDULE, WHICH IS WHAT CATCHES A RENAME.
+        IT ONLY COMMITS WHEN SOMETHING ACTUALLY CHANGED, SO A SCAN THAT FOUND NOTHING
+        LEAVES NO TRACE IN THE ACTIVITY LOG — ONLY HERE.
+        GITHUB RUNS SCHEDULED JOBS LATE UNDER LOAD, SO THE COUNTDOWN IS THE EARLIEST TIME, NOT A PROMISE.
+      </p>
+      <div id="scanMsg"></div>
+    </div>
+  </section>
+
+  <!-- ============ 05 AUTH ============ -->
+  <section class="unit">
+    <div class="unit-head"><h2><i>[</i> 05 / AUTHORISATION <i>]</i></h2></div>
+    <div class="unit-body">
+      <div id="connMsg"></div>
+      <label class="field" for="tokenBox">
+        <span class="lab">GITHUB FINE-GRAINED TOKEN</span>
+        <input type="password" id="tokenBox" placeholder="github_pat_..." spellcheck="false" autocomplete="off">
+      </label>
+      <div class="row">
+        <span class="note-s grow">HELD IN THIS BROWSER ONLY. NEVER REACHES CLAUDE, THIS PAGE'S AUTHOR, OR ANYONE YOU SHARE THE LINK WITH.</span>
+        <button class="act" id="forgetBtn" type="button">FORGET</button>
+        <button class="act go" id="connectBtn" type="button">CONNECT</button>
+      </div>
+    </div>
+
+    <details class="doc">
+      <summary>[ + ] HOW TO ISSUE THE TOKEN — ONE MINUTE, ONCE</summary>
+      <div class="unit-body">
+        <ol class="steps">
+          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+          <li><b>Resource owner</b> must be <b>yukariyumevrc-beep</b> — sign in as that account if the dropdown does not offer it.</li>
+          <li><b>Repository access</b> &rarr; Only select repositories &rarr; <b>INSVRC</b></li>
+          <li><b>Permissions</b> &rarr; Repository permissions &rarr; <b>Contents: Read and write</b>. This is a separate step from picking the repo, and skipping it is what causes a 403.</li>
+          <li>Optional, for RE-SCAN: also <b>Actions: Read and write</b></li>
+          <li>Generate, copy, paste above, press CONNECT.</li>
+        </ol>
+        <p class="note-s">Scoped this way the token can only read and write files in INSVRC. If it ever leaks, revoke it on that same page and issue a new one.</p>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <p class="note-s" style="margin:0">
+      THIS PAGE IS PUBLIC AND INERT WITHOUT YOUR OWN TOKEN. &nbsp;///&nbsp;
+      SOURCE <code id="footSrc">—</code> &nbsp;///&nbsp;
+      PUBLISHED LIST REBUILDS ~1 MIN AFTER EACH COMMIT, EVERY ID RE-READ EVERY 3 HOURS.
+    </p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var OWNER = "yukariyumevrc-beep";
+  var REPO = "INSVRC";
+  var BRANCH = "main";
+  var PAGES = "https://" + OWNER + ".github.io/" + REPO + "/";
+  var WORKFLOW_FILE = "blacklist.yml";
+  var API = "https://api.github.com";
+
+  // ---- self-configuration -------------------------------------------------
+  // One identical file lives in every list folder. Which list it drives is
+  // decided by where it is sitting, not by an edited constant, so the copies
+  // can never drift apart.
+  var FALLBACK_DIR = "Paradise/paradise_central_control/blacklist_global_community";
+
+  function detectDir() {
+    var path = decodeURIComponent(window.location.pathname || "");
+    var at = path.lastIndexOf("/Paradise/");
+    if (at === -1) return FALLBACK_DIR;
+    var dir = path.slice(at + 1);              // "Paradise/.../controlpanel.html"
+    dir = dir.replace(/\/[^\/]*$/, "");        // drop the file name
+    return dir || FALLBACK_DIR;
+  }
+
+  var DIR = detectDir();
+  var SRC_PATH = DIR + "/sources/global_blacklist.src";
+  var PUBLISHED_URL = PAGES + DIR + "/global_blacklist.txt";
+  var TOKEN_KEY = "paradise.blacklist.token";   // shared: one token drives both panels
+
+  // 'other' is the panel this one offers a jump to, and it is deliberately
+  // not symmetric. Community and branch are two halves of one arrangement and
+  // link to each other. Apex is a venue's own list, kept apart on purpose: it
+  // links nowhere, so nobody standing in front of it can wander into somebody
+  // else's blacklist and edit that instead.
+  var LISTS = {
+    blacklist_global_community: { label: "COMMUNITY", scope: "community", other: "blacklist_global_branch" },
+    blacklist_global_branch:    { label: "BRANCH",    scope: "branch",    other: "blacklist_global_community" },
+    blacklist_global_apex:      { label: "APEX",      scope: "apex",      other: null }
+  };
+
+  var SLUG = DIR.split("/").pop();
+  var INFO = LISTS[SLUG] || {
+    label: SLUG.replace(/^blacklist_global_/, "").toUpperCase(),
+    scope: "community",
+    other: null
+  };
+
+  var USER_ID_RE = /usr_[0-9A-Za-z_-]{4,}/;
+
+  var el = function (id) { return document.getElementById(id); };
+  var token = "";
+  var publishedEntries = [];
+  var knownIds = Object.create(null);     // id -> section
+  var knownNames = Object.create(null);   // lowercased name -> section
+  var parsed = [];
+  var targetSection = "blacklist";
+  var viewSection = "all";
+
+  // ---------- storage ----------
+  function loadToken() { try { return window.localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+  function saveToken(v) { try { window.localStorage.setItem(TOKEN_KEY, v); } catch (e) {} }
+  function dropToken() { try { window.localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  // ---------- base64 that survives 《ＳＡＩＮＴ》 and Lemon［X］ziCute ----------
+  function decodeBase64(b64) {
+    var bin = atob(b64.replace(/\s/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+  function encodeBase64(text) {
+    var bytes = new TextEncoder().encode(text);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function show(target, kind, html) { el(target).innerHTML = '<div class="msg ' + kind + '">' + html + "</div>"; }
+  function clearMsg(target) { el(target).innerHTML = ""; }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // ---------- parsing, mirrors build_blacklist.py ----------
+  function parseLine(raw) {
+    var line = raw.trim();
+    if (!line || line.charAt(0) === "#") return null;
+    if (line.charAt(0) === "[" && line.charAt(line.length - 1) === "]") return null;
+
+    var out = { id: "", name: "", note: "", problem: "" };
+    var fields = line.split("|");
+
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i].trim();
+      if (!f) continue;
+      var m = USER_ID_RE.exec(f);
+      if (m) { if (!out.id) out.id = m[0]; continue; }
+      if (f.indexOf("://") >= 0) { out.problem = "LINK CARRIES NO USR ID"; return out; }
+      if (!out.name) out.name = f;
+      else if (!out.note) out.note = f;
+    }
+
+    if (!out.id && !out.name) return null;
+
+    if (out.name) {
+      if (out.name.length < 3) out.problem = "UNDER 3 CHARACTERS — WOULD CATCH INNOCENT PLAYERS";
+      else if (/[*?%]/.test(out.name)) out.problem = "WILDCARDS UNSUPPORTED — MATCHING IS EXACT";
+    }
+    return out;
+  }
+
+  function formatEntry(e) {
+    var parts = [];
+    if (e.id) parts.push(e.id);
+    if (e.name) parts.push(e.name);
+    if (e.note) parts.push(e.note);
+    return parts.join(" | ");
+  }
+
+  function sectionOfHeader(line) {
+    var s = line.slice(1, -1).trim().toLowerCase();
+    return (s === "immune" || s === "allowlist" || s === "whitelist") ? "immune" : "blacklist";
+  }
+
+  // ---------- ingest preview ----------
+  function renderPreview() {
+    var lines = el("pasteBox").value.split("\n");
+    parsed = [];
+    var rows = [];
+    var seen = Object.create(null);
+
+    for (var i = 0; i < lines.length; i++) {
+      var e = parseLine(lines[i]);
+      if (!e) continue;
+
+      var key = (e.id || e.name).toLowerCase();
+      var inSection = e.id ? knownIds[e.id] === targetSection
+                           : (e.name && knownNames[e.name.toLowerCase()] === targetSection);
+      var inOther = !inSection && (e.id ? !!knownIds[e.id]
+                                        : !!(e.name && knownNames[e.name.toLowerCase()]));
+      var state, why;
+
+      if (e.problem) { state = "bad"; why = e.problem; }
+      else if (seen[key]) { state = "dup"; why = "REPEATED IN THIS PASTE"; }
+      else if (inSection) { state = "dup"; why = "ALREADY IN " + targetSection.toUpperCase(); }
+      else if (!e.id) {
+        state = "noid";
+        why = inOther ? "NO ID, AND HELD IN THE OTHER LIST" : "NO ID — A RENAME DEFEATS THIS ONE";
+      } else { state = "add"; why = inOther ? "CURRENTLY IN THE OTHER LIST" : ""; }
+
+      seen[key] = true;
+      if (state === "add" || state === "noid") parsed.push(e);
+
+      var label = (state === "add" || state === "noid") ? "ADD" : "SKIP";
+      rows.push(
+        '<div class="r"><span class="tag ' + state + '">' + label + "</span>" +
+        '<span class="who">' +
+          (e.name ? '<span class="nm">' + esc(e.name) + "</span>" : "") +
+          (e.id ? '<span class="uid">' + esc(e.id) + "</span>" : "") +
+          (why ? '<span class="note">' + esc(why) + "</span>" : "") +
+        "</span></div>"
+      );
+    }
+
+    el("previewWrap").hidden = rows.length === 0;
+    el("preview").innerHTML = rows.join("");
+
+    var n = parsed.length;
+    el("addBtn").disabled = n === 0 || !token;
+    el("addHint").textContent = rows.length === 0
+      ? "AWAITING INPUT"
+      : !token ? n + " READY — AUTHORISE IN UNIT 05 TO COMMIT"
+      : n === 0 ? "NOTHING NEW TO ADD"
+      : "WILL ADD " + n + " TO " + targetSection.toUpperCase();
+  }
+
+  // ---------- registry ----------
+  // The list rarely changes between two visits, so the last copy is kept and
+  // painted immediately, then replaced by the fresh one when it lands. Cheap,
+  // and the registry stops being blank for the first third of a second.
+  var CACHE_KEY = "paradise.blacklist.list." + SLUG;
+
+  function cachedList() {
+    try { return window.sessionStorage.getItem(CACHE_KEY) || ""; } catch (e) { return ""; }
+  }
+  function cacheList(text) {
+    try { window.sessionStorage.setItem(CACHE_KEY, text); } catch (e) {}
+  }
+
+  function loadPublished() {
+    var warm = cachedList();
+    if (warm) applyList(warm);
+    else el("entries").innerHTML = '<div class="empty">READING REGISTRY...</div>';
+    clearMsg("listMsg");
+
+    fetch(PUBLISHED_URL + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (text) {
+        cacheList(text);
+        applyList(text);
+      })
+      .catch(function (err) {
+        describeError(err);
+        // A warm copy on screen beats an error for something that may just be
+        // a flaky moment, but say so rather than letting it look current.
+        if (!cachedList()) {
+          el("entries").innerHTML = '<div class="empty">REGISTRY UNREADABLE</div>';
+          el("listNote").textContent = "";
+        }
+        show("listMsg", "err", "COULD NOT READ THE PUBLISHED LIST. " + esc(err.message) +
+          (cachedList() ? " SHOWING THE LAST COPY THIS BROWSER SAW." : "") +
+          (err.blocked ? "<br><br>If even this read is blocked, nothing on this page can reach GitHub at all." : "") +
+          "<br><br>Expected at <code>" + esc(PUBLISHED_URL) + "</code>");
+      });
+  }
+
+  function applyList(text) {
+    publishedEntries = [];
+    knownIds = Object.create(null);
+    knownNames = Object.create(null);
+    var section = "blacklist";
+    var generated = "";
+
+    text.split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      if (line.charAt(0) === "#") {
+        if (line.indexOf("# generated ") === 0) generated = line.slice(12).split(" by ")[0];
+        return;
+      }
+      if (line.charAt(0) === "[" && line.charAt(line.length - 1) === "]") {
+        section = sectionOfHeader(line);
+        return;
+      }
+      var e = parseLine(line);
+      if (!e) return;
+      e.section = section;
+      publishedEntries.push(e);
+      if (e.id) knownIds[e.id] = section;
+      if (e.name) knownNames[e.name.toLowerCase()] = section;
+    });
+
+    var banned = publishedEntries.filter(function (e) { return e.section === "blacklist"; });
+    var immune = publishedEntries.filter(function (e) { return e.section === "immune"; });
+    var withId = banned.filter(function (e) { return !!e.id; });
+
+    el("statCount").textContent = banned.length;
+    el("statWithId").textContent = withId.length + "/" + banned.length;
+    el("statImmune").textContent = immune.length;
+
+    el("listNote").textContent =
+      withId.length + " OF " + banned.length + " ENTRIES CARRY A USR ID AND SURVIVE A RENAME." +
+      (generated ? "  BUILT " + generated.toUpperCase() + "." : "");
+
+    renderEntries();
+    renderPreview();
+  }
+
+  function renderEntries() {
+    var q = el("filterBox").value.trim().toLowerCase();
+    var rows = publishedEntries
+      .filter(function (e) {
+        if (viewSection !== "all" && e.section !== viewSection) return false;
+        if (!q) return true;
+        return (e.name && e.name.toLowerCase().indexOf(q) >= 0) || (e.id && e.id.toLowerCase().indexOf(q) >= 0);
+      })
+      .map(function (e) {
+        var acts = "";
+        // A profile link exists only where the id was kept. The avatar image
+        // cannot be shown: VRChat serves it from a host this page cannot load.
+        if (e.id) {
+          acts += '<a class="lk" href="https://vrchat.com/home/user/' + encodeURIComponent(e.id) +
+            '" target="_blank" rel="noopener">PROFILE</a>';
+        }
+        if (token) {
+          acts += '<button type="button" class="act sm del" data-remove="' + esc(e.id || "") +
+            '" data-name="' + esc(e.name || "") + '">REMOVE</button>';
+        }
+        return '<div class="r' + (e.section === "immune" ? " imm" : "") + '">' +
+          '<span class="who">' +
+            '<span class="nm">' + esc(e.name || "(NO NAME)") + "</span>" +
+            (e.id ? '<span class="uid">' + esc(e.id) + "</span>" : '<span class="tag noid">NO ID</span>') +
+            (e.section === "immune" ? '<span class="tag add">IMMUNE</span>' : "") +
+            (e.note ? '<span class="note">' + esc(e.note) + "</span>" : "") +
+          "</span>" +
+          (acts ? '<span class="acts">' + acts + "</span>" : "") +
+          "</div>";
+      });
+
+    el("entries").innerHTML = rows.length ? rows.join("")
+      : '<div class="empty">' + (q ? "NO MATCH" : "REGISTRY EMPTY") + "</div>";
+  }
+
+  // ---------- github ----------
+  function describeError(err) {
+    var networkLevel = (err instanceof TypeError) ||
+      /failed to fetch|networkerror|load failed|network request failed/i.test(err.message || "");
+    if (networkLevel) {
+      err.blocked = true;
+      err.message = "The request never reached GitHub — the browser blocked it before it was sent. " +
+        "That is not a problem with your token.";
+    }
+    return err;
+  }
+
+  function gh(path, options) {
+    options = options || {};
+    options.headers = Object.assign({
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Authorization": "Bearer " + token
+    }, options.headers || {});
+    return fetch(API + path, options).catch(function (err) { throw describeError(err); }).then(function (r) {
+      if (r.status === 204) return {};
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        if (!r.ok) {
+          var detail = body && body.message ? body.message : "HTTP " + r.status;
+          if (r.status === 401) detail = "GitHub rejected the token (401). It may be expired or mistyped.";
+          if (r.status === 403) detail = "Token lacks permission for this (403). " + detail;
+          if (r.status === 404) detail = "Not found (404). Check the token reaches " + OWNER + "/" + REPO + ".";
+          var e = new Error(detail);
+          e.status = r.status;
+          throw e;
+        }
+        return body;
+      });
+    });
+  }
+
+  function setConnected(on, who) {
+    el("statLink").textContent = on ? "ONLINE" : "OFFLINE";
+    el("statLink").className = "sm " + (on ? "on" : "off");
+    if (who) el("statLink").title = who;
+    renderPreview();
+    renderEntries();
+  }
+
+  function connect() {
+    var value = el("tokenBox").value.trim();
+    if (!value) { show("connMsg", "err", "PASTE A TOKEN FIRST."); return; }
+
+    token = value;
+    el("connectBtn").disabled = true;
+    show("connMsg", "info", "VERIFYING...");
+
+    // INSVRC is public, so GET /repos answers even for a token with no access to
+    // it. Reading the source file is the check that proves the Contents scope.
+    gh("/repos/" + OWNER + "/" + REPO, { method: "GET" })
+      .then(function (repo) {
+        return gh("/repos/" + OWNER + "/" + REPO + "/contents/" + encodeURI(SRC_PATH) + "?ref=" + BRANCH, { method: "GET" })
+          .then(function () { return repo; });
+      })
+      .then(function (repo) {
+        var canWrite = !!(repo.permissions && repo.permissions.push);
+        saveToken(token);
+        setConnected(true, repo.full_name);
+        // A token raises the API rate limit and changes the auth header, so the
+        // shared fetch is dropped and both feeds go again.
+        loadActivity(true);
+        loadScans();
+
+        if (canWrite) {
+          show("connMsg", "ok", "LINK ESTABLISHED — <b>" + esc(repo.full_name) + "</b> — WRITE AUTHORISED.");
+        } else {
+          show("connMsg", "err",
+            "READ ONLY. GitHub says this token cannot write. Set <b>Contents</b> to <b>Read and write</b>, " +
+            "not just Read. COMMIT and REMOVE will fail with 403 until then.");
+        }
+      })
+      .catch(function (err) {
+        token = "";
+        setConnected(false);
+        var hint = "";
+        if (err.blocked) hint = "";
+        else if (err.status === 404) hint = "<br><br>Usually the <b>Resource owner</b> on the token: it must be <b>" + OWNER + "</b>, and that has to be the account you were signed in as when you made it.";
+        else if (err.status === 403) hint = "<br><br>Under <b>Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Choosing the repository is a separate step and does not grant this on its own.";
+        else if (err.status === 401) hint = "<br><br>Check for a stray space, or issue a fresh token — they are shown only once.";
+        show("connMsg", "err", esc(err.message) + hint);
+      })
+      .then(function () { el("connectBtn").disabled = false; });
+  }
+
+  function immuneHeaderIndex(lines) {
+    for (var i = 0; i < lines.length; i++) {
+      var t = lines[i].trim().toLowerCase();
+      if (t === "[immune]" || t === "[allowlist]" || t === "[whitelist]") return i;
+    }
+    return -1;
+  }
+
+  /**
+   * blacklist: end of the blacklist section, above the comment block that
+   *   introduces [immune] rather than wedged between it and its heading.
+   * immune: end of the file, skipping back over trailing blanks.
+   * Returns -1 for immune when there is no [immune] section; caller makes one.
+   */
+  function insertionIndexFor(lines, section) {
+    var immuneAt = immuneHeaderIndex(lines);
+
+    if (section === "immune") {
+      if (immuneAt === -1) return -1;
+      var end = lines.length;
+      while (end > immuneAt + 1 && lines[end - 1].trim() === "") end--;
+      return end;
+    }
+
+    if (immuneAt === -1) return lines.length;
+    var at = immuneAt;
+    while (at > 0) {
+      var prev = lines[at - 1].trim();
+      if (prev === "" || prev.charAt(0) === "#") at--;
+      else break;
+    }
+    return at;
+  }
+
+  function addEntries() {
+    if (!parsed.length || !token) return;
+
+    var toAdd = parsed.slice();
+    var section = targetSection;
+    el("addBtn").disabled = true;
+    show("addMsg", "info", "COMMITTING " + toAdd.length + " TO " + section.toUpperCase() + "...");
+
+    gh("/repos/" + OWNER + "/" + REPO + "/contents/" + encodeURI(SRC_PATH) + "?ref=" + BRANCH, { method: "GET" })
+      .then(function (file) {
+        var text = decodeBase64(file.content);
+        var lines = text.split("\n");
+        if (lines.length && lines[lines.length - 1] === "") lines.pop();
+
+        // Re-check against the source itself, not the published copy: an entry
+        // added a minute ago may not have been rebuilt yet. Per section, since
+        // being in the other one is not a duplicate.
+        var existingIds = Object.create(null);
+        var existingNames = Object.create(null);
+        var walk = "blacklist";
+
+        lines.forEach(function (raw) {
+          var line = raw.trim();
+          if (line.charAt(0) === "[" && line.charAt(line.length - 1) === "]") { walk = sectionOfHeader(line); return; }
+          var e = parseLine(raw);
+          if (!e) return;
+          if (e.id) existingIds[e.id] = walk;
+          if (e.name) existingNames[e.name.toLowerCase()] = walk;
+        });
+
+        var fresh = toAdd.filter(function (e) {
+          if (e.id && existingIds[e.id] === section) return false;
+          if (!e.id && e.name && existingNames[e.name.toLowerCase()] === section) return false;
+          return true;
+        });
+
+        if (!fresh.length) {
+          show("addMsg", "info", "NOTHING COMMITTED — ALL OF THOSE ARE ALREADY IN " + section.toUpperCase() + ".");
+          el("addBtn").disabled = false;
+          return null;
+        }
+
+        var block = fresh.map(formatEntry);
+        var at = insertionIndexFor(lines, section);
+        if (at === -1) { block = ["", "[immune]"].concat(block); at = lines.length; }
+
+        var updated = lines.slice(0, at).concat(block, lines.slice(at)).join("\n") + "\n";
+
+        return gh("/repos/" + OWNER + "/" + REPO + "/contents/" + encodeURI(SRC_PATH), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: SLUG + ": add " + fresh.length + (fresh.length === 1 ? " entry to " : " entries to ") +
+              section + " from the control panel",
+            content: encodeBase64(updated),
+            sha: file.sha,
+            branch: BRANCH
+          })
+        }).then(function () { return fresh.length; });
+      })
+      .then(function (count) {
+        if (count === null || count === undefined) return;
+        el("pasteBox").value = "";
+        renderPreview();
+        show("addMsg", "ok", "COMMITTED " + count + " TO " + section.toUpperCase() +
+          '. Robot is resolving names — <a href="https://github.com/' + OWNER + "/" + REPO +
+          '/actions" target="_blank" rel="noopener">watch the run</a>, then press RELOAD in about a minute.');
+      })
+      .catch(function (err) {
+        var extra = "";
+        if (err.status === 409) extra = " The file changed while you were editing; press RELOAD and try again.";
+        else if (err.status === 403) extra = "<br><br>Set <b>Contents</b> to <b>Read and write</b> on the token.";
+        show("addMsg", "err", esc(err.message) + extra);
+        el("addBtn").disabled = false;
+      });
+  }
+
+  // Removing is destructive and confirm() is unreliable here, so the control
+  // arms on the first press and acts on the second.
+  var armed = null, armedTimer = 0;
+  function disarm() {
+    if (armed) { armed.classList.remove("armed"); armed.textContent = "REMOVE"; }
+    armed = null;
+    if (armedTimer) { clearTimeout(armedTimer); armedTimer = 0; }
+  }
+
+  el("entries").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-remove]");
+    if (!btn) return;
+    if (armed !== btn) {
+      disarm();
+      armed = btn;
+      btn.classList.add("armed");
+      btn.textContent = "CONFIRM";
+      armedTimer = setTimeout(disarm, 4000);
+      return;
+    }
+    disarm();
+    removeEntry(btn.getAttribute("data-remove"), btn.getAttribute("data-name"));
+  });
+
+  function removeEntry(id, name) {
+    if (!token) return;
+    var label = name || id;
+    show("listMsg", "info", "REMOVING " + esc(label) + "...");
+
+    gh("/repos/" + OWNER + "/" + REPO + "/contents/" + encodeURI(SRC_PATH) + "?ref=" + BRANCH, { method: "GET" })
+      .then(function (file) {
+        var text = decodeBase64(file.content);
+        var lines = text.split("\n");
+        if (lines.length && lines[lines.length - 1] === "") lines.pop();
+
+        var removed = 0;
+        var kept = lines.filter(function (raw) {
+          var e = parseLine(raw);
+          if (!e) return true;
+          var match = id ? e.id === id : (e.name && name && e.name.toLowerCase() === name.toLowerCase());
+          if (match) { removed++; return false; }
+          return true;
+        });
+
+        if (!removed) {
+          show("listMsg", "err", "COULD NOT FIND " + esc(label) + " IN THE SOURCE. IT MAY ALREADY BE GONE — PRESS RELOAD.");
+          return null;
+        }
+
+        return gh("/repos/" + OWNER + "/" + REPO + "/contents/" + encodeURI(SRC_PATH), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: SLUG + ": remove " + label + " from the control panel",
+            content: encodeBase64(kept.join("\n") + "\n"),
+            sha: file.sha,
+            branch: BRANCH
+          })
+        }).then(function () { return label; });
+      })
+      .then(function (done) {
+        if (!done) return;
+        show("listMsg", "ok", "REMOVED <b>" + esc(done) + "</b>. LIST REBUILDS IN ABOUT A MINUTE — THEN PRESS RELOAD.");
+      })
+      .catch(function (err) {
+        var extra = err.status === 409 ? " The file changed meanwhile; press RELOAD and try again." : "";
+        show("listMsg", "err", esc(err.message) + extra);
+      });
+  }
+
+  function reRunWorkflow() {
+    if (!token) { show("listMsg", "err", "AUTHORISE IN UNIT 05 FIRST."); return; }
+    el("refreshNamesBtn").disabled = true;
+    show("listMsg", "info", "DISPATCHING RE-SCAN...");
+
+    gh("/repos/" + OWNER + "/" + REPO + "/actions/workflows/" + WORKFLOW_FILE + "/dispatches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: BRANCH, inputs: { refresh: "true" } })
+    })
+      .then(function () {
+        show("listMsg", "ok", 'RE-SCAN RUNNING — ABOUT A MINUTE. <a href="https://github.com/' + OWNER + "/" + REPO +
+          '/actions" target="_blank" rel="noopener">watch it</a>, then press RELOAD.');
+      })
+      .catch(function (err) {
+        var hint = err.status === 403 ? " Add <b>Actions: Read and write</b> to the token for this button." : "";
+        show("listMsg", "err", esc(err.message) + hint);
+      })
+      .then(function () { el("refreshNamesBtn").disabled = false; });
+  }
+
+  // ---------- shared fetches ----------
+  // The activity log and the scan panel both want this folder's commits. Fetch
+  // it once and hand the same promise to both: one request instead of two, and
+  // neither has to wait for the other to finish first.
+  var commitsPromise = null;
+
+  function apiHeaders() {
+    var h = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    if (token) h.Authorization = "Bearer " + token;  // a token raises the rate limit
+    return h;
+  }
+
+  function getCommits(force) {
+    if (commitsPromise && !force) return commitsPromise;
+    commitsPromise = fetch(
+      API + "/repos/" + OWNER + "/" + REPO + "/commits?per_page=20&path=" + encodeURIComponent(DIR),
+      { headers: apiHeaders() }
+    ).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 403 ? "GitHub rate limit reached — authorise in unit 05, or wait." : "HTTP " + r.status);
+      return r.json();
+    });
+    return commitsPromise;
+  }
+
+  // ---------- activity log ----------
+  // Read from the commit history of this folder. Commits are the one record
+  // that survives: the Actions log scrolls away, and a commit carries who did
+  // it, when, and — since the robot now writes what it detected into the
+  // subject — what actually changed.
+  function ago(iso) {
+    var secs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (secs < 90) return "JUST NOW";
+    var mins = secs / 60;
+    if (mins < 60) return Math.round(mins) + "M AGO";
+    var hours = mins / 60;
+    if (hours < 48) return Math.round(hours) + "H AGO";
+    return Math.round(hours / 24) + "D AGO";
+  }
+
+  // Matched against the exact shapes the robot and this panel write, not loose
+  // keywords: an ordinary commit that happens to say "add" is not a list entry.
+  function classify(subject) {
+    var s = subject.toLowerCase();
+    if (/^blacklist:/.test(s)) return { tag: "ROBOT", cls: "add" };
+    if (/:\s*add \d+ entr(y|ies) to \w+/.test(s)) return { tag: "ADD", cls: "noid" };
+    if (/:\s*remove .+ from the (control panel|console)/.test(s)) return { tag: "REMOVE", cls: "bad" };
+    return { tag: "EDIT", cls: "dup" };
+  }
+
+  function loadActivity(force) {
+    el("activity").innerHTML = '<div class="empty">READING LOG...</div>';
+    clearMsg("logMsg");
+
+    getCommits(force)
+      .then(function (all) {
+        var commits = all.slice(0, 14);
+        if (!commits.length) {
+          el("activity").innerHTML = '<div class="empty">NO HISTORY FOR THIS LIST YET</div>';
+          el("lastRun").textContent = "NEVER";
+          return;
+        }
+
+        var lastRobot = null;
+        var rows = commits.map(function (c) {
+          var subject = (c.commit.message || "").split("\n")[0];
+          var when = c.commit.author ? c.commit.author.date : "";
+          var who = (c.author && c.author.login) || (c.commit.author && c.commit.author.name) || "unknown";
+          var kind = classify(subject);
+          if (kind.tag === "ROBOT" && !lastRobot) lastRobot = when;
+
+          // Drop the leading "blacklist:" / "community:" label; the tag says it.
+          var text = subject.replace(/^[a-z_]+:\s*/i, "").replace(/\s*\[skip ci\]\s*$/i, "");
+
+          return '<div class="r">' +
+            '<span class="tag ' + kind.cls + '">' + kind.tag + "</span>" +
+            '<span class="who">' +
+              '<span class="nm">' + esc(text) + "</span>" +
+              '<span class="uid">' + esc(who) + " &nbsp;///&nbsp; " + (when ? ago(when) : "?") + "</span>" +
+            "</span>" +
+            '<span class="acts"><a class="lk" href="https://github.com/' + OWNER + "/" + REPO +
+              "/commit/" + esc(c.sha) + '" target="_blank" rel="noopener">DIFF</a></span>' +
+            "</div>";
+        });
+
+        el("activity").innerHTML = rows.join("");
+        el("lastRun").textContent = lastRobot ? ago(lastRobot) : "NOT IN THE LAST 14 CHANGES";
+      })
+      .catch(function (err) {
+        describeError(err);
+        el("activity").innerHTML = '<div class="empty">LOG UNREADABLE</div>';
+        el("lastRun").textContent = "—";
+        show("logMsg", "err", esc(err.message));
+      });
+  }
+
+  // ---------- name scan ----------
+  // Run history, not commits. The robot only commits when something changed, so
+  // a scan that found nothing leaves no trace anywhere else — yet "it checked
+  // and everything was fine" is exactly what you want to be able to see.
+  var SCAN_HOURS = 3;     // must match the cron in .github/workflows/blacklist.yml
+  var SCAN_MINUTE = 17;
+
+  function nextScanAt(now) {
+    var t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(),
+                              now.getUTCHours(), SCAN_MINUTE, 0, 0));
+    for (var i = 0; i < 48; i++) {
+      if (t > now && t.getUTCHours() % SCAN_HOURS === 0) return t;
+      t = new Date(t.getTime() + 3600000);
+    }
+    return null;
+  }
+
+  function hms(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h + "H " + String(m).padStart(2, "0") + "M " + String(s % 60).padStart(2, "0") + "S";
+  }
+
+  function tickCountdown() {
+    var due = nextScanAt(new Date());
+    if (!due) return;
+    var elapsed = due.getTime() - Date.now();
+    var node = el("scanCountdown");
+    node.className = "sm count";
+    node.textContent = hms(elapsed);
+    node.title = "Earliest " + due.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  }
+
+  function utcStamp(iso) {
+    return new Date(iso).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  }
+
+  function loadScans() {
+    el("scanRuns").innerHTML = '<div class="empty">READING RUN HISTORY...</div>';
+    clearMsg("scanMsg");
+    clearMsg("scanFound");
+
+    var url = API + "/repos/" + OWNER + "/" + REPO + "/actions/workflows/" + WORKFLOW_FILE + "/runs?per_page=10";
+
+    fetch(url, { headers: apiHeaders() })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status === 403 ? "GitHub rate limit reached — authorise in unit 05, or wait." : "HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        var runs = (data.workflow_runs || []).filter(function (r) { return r.status === "completed"; });
+        if (!runs.length) {
+          el("scanRuns").innerHTML = '<div class="empty">NO COMPLETED RUNS YET</div>';
+          el("scanLast").textContent = "NEVER";
+          el("scanOutcome").textContent = "—";
+          return;
+        }
+
+        var last = runs[0];
+        el("scanLast").textContent = utcStamp(last.run_started_at || last.created_at);
+        el("scanLast").title = ago(last.run_started_at || last.created_at);
+
+        var okNode = el("scanOutcome");
+        okNode.textContent = (last.conclusion || "?").toUpperCase();
+        okNode.className = "sm " + (last.conclusion === "success" ? "on" : "off");
+
+        el("scanRuns").innerHTML = runs.map(function (r) {
+          var started = r.run_started_at || r.created_at;
+          var good = r.conclusion === "success";
+          return '<div class="r">' +
+            '<span class="tag ' + (good ? "add" : "bad") + '">' + (good ? "OK" : (r.conclusion || "?").toUpperCase()) + "</span>" +
+            '<span class="who">' +
+              '<span class="nm">' + esc(utcStamp(started)) + "</span>" +
+              '<span class="uid">' + esc(r.event) + " &nbsp;///&nbsp; " + ago(started) + "</span>" +
+            "</span>" +
+            '<span class="acts"><a class="lk" href="' + esc(r.html_url) + '" target="_blank" rel="noopener">LOG</a></span>' +
+            "</div>";
+        }).join("");
+
+        // What the most recent scan actually found, in the robot's own words:
+        // it writes that into the commit subject. Shares the activity log's
+        // fetch rather than asking for the same thing again.
+        return getCommits(false)
+          .catch(function () { return []; })
+          .then(function (commits) {
+            var bot = commits.filter(function (c) { return /^blacklist:/i.test(c.commit.message || ""); })[0];
+            if (!bot) {
+              show("scanFound", "info", "NO SCAN HAS CHANGED THIS LIST YET. EVERY RUN SO FAR FOUND EVERY NAME ALREADY CORRECT.");
+              return;
+            }
+            var subject = bot.commit.message.split("\n")[0]
+              .replace(/^blacklist:\s*/i, "").replace(/\s*\[skip ci\]\s*$/i, "");
+            var when = bot.commit.author ? ago(bot.commit.author.date) : "";
+            show("scanFound", "ok", "LAST CHANGE A SCAN MADE &nbsp;///&nbsp; " + esc(when) + "<br><b>" + esc(subject) + "</b>");
+          });
+      })
+      .catch(function (err) {
+        describeError(err);
+        el("scanRuns").innerHTML = '<div class="empty">RUN HISTORY UNREADABLE</div>';
+        el("scanLast").textContent = "—";
+        show("scanMsg", "err", esc(err.message));
+      });
+  }
+
+  // ---------- section switches ----------
+  function setTargetSection(section) {
+    targetSection = section;
+    el("segBlacklist").setAttribute("aria-pressed", String(section === "blacklist"));
+    el("segImmune").setAttribute("aria-pressed", String(section === "immune"));
+    el("sectionNote").innerHTML = section === "immune"
+      ? '<div class="msg ok">IMMUNE — these people can <b>never</b> be blacklisted, even if their name also appears on the blacklist. Immunity always wins. Put yourself and your staff here.</div>'
+      : '<div class="msg info">BLACKLIST — these people get jailed or silenced in the world. Anyone also held as immune is skipped.</div>';
+    clearMsg("addMsg");
+    renderPreview();
+  }
+
+  function setViewSection(section) {
+    viewSection = section;
+    el("viewAll").setAttribute("aria-pressed", String(section === "all"));
+    el("viewBlacklist").setAttribute("aria-pressed", String(section === "blacklist"));
+    el("viewImmune").setAttribute("aria-pressed", String(section === "immune"));
+    renderEntries();
+  }
+
+  // ---------- wiring ----------
+  el("segBlacklist").addEventListener("click", function () { setTargetSection("blacklist"); });
+  el("segImmune").addEventListener("click", function () { setTargetSection("immune"); });
+  el("viewAll").addEventListener("click", function () { setViewSection("all"); });
+  el("viewBlacklist").addEventListener("click", function () { setViewSection("blacklist"); });
+  el("viewImmune").addEventListener("click", function () { setViewSection("immune"); });
+
+  el("pasteBox").addEventListener("input", renderPreview);
+  el("filterBox").addEventListener("input", renderEntries);
+  el("addBtn").addEventListener("click", addEntries);
+  el("reloadBtn").addEventListener("click", loadPublished);
+  el("logBtn").addEventListener("click", function () { loadActivity(true); });
+  el("scanBtn").addEventListener("click", function () { commitsPromise = null; loadScans(); });
+  el("refreshNamesBtn").addEventListener("click", reRunWorkflow);
+  el("connectBtn").addEventListener("click", connect);
+  el("clearBtn").addEventListener("click", function () {
+    el("pasteBox").value = "";
+    clearMsg("addMsg");
+    renderPreview();
+  });
+  el("forgetBtn").addEventListener("click", function () {
+    dropToken();
+    token = "";
+    el("tokenBox").value = "";
+    setConnected(false);
+    show("connMsg", "info", "TOKEN FORGOTTEN ON THIS DEVICE.");
+  });
+  el("tokenBox").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); connect(); }
+  });
+
+  // ---------- boot ----------
+  // Scope colour comes from which folder this copy sits in, same as everything
+  // else about it, so two panels can never end up wearing each other.
+  document.documentElement.setAttribute("data-scope", INFO.scope);
+
+  el("kUnit").textContent = INFO.label;
+  el("scopeName").textContent = INFO.label;
+  el("footSrc").textContent = SRC_PATH;
+
+  if (INFO.other) {
+    var otherInfo = LISTS[INFO.other];
+    el("jumpLabel").textContent = otherInfo ? otherInfo.label : INFO.other.toUpperCase();
+    el("jumpOther").href = PAGES + DIR.replace(/[^\/]+$/, INFO.other) + "/controlpanel.html";
+  } else {
+    el("jumpOther").hidden = true;
+  }
+
+  setTargetSection("blacklist");
+  setViewSection("all");
+  setConnected(false);
+  loadPublished();
+  loadActivity();
+  loadScans();
+
+  // One timer for the life of the page, started here and nowhere else.
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+
+  var saved = loadToken();
+  if (saved) { el("tokenBox").value = saved; connect(); }
+})();
+</script>
+</body>
+</html>

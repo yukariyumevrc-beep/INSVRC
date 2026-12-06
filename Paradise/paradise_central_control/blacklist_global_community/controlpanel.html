@@ -27,10 +27,12 @@
     color-scheme: dark;
   }
 
-  /* The branch list runs on its own channel, so it gets its own colour.
-     Error red is deliberately left alone: a failure must read as a failure
-     on both panels. */
+  /* Each list runs on its own channel, so each gets its own colour: the
+     panel you are looking at should be obvious before you read a word of it.
+     Error red is deliberately left alone, and so is the armed green — a
+     failure must read as a failure on every panel. */
   :root[data-scope="branch"] { --accent: #2E9BD6; }
+  :root[data-scope="apex"]   { --accent: #9D6BE8; }
 
   * { box-sizing: border-box; border-radius: 0 !important; }
 
@@ -398,13 +400,23 @@
   var PUBLISHED_URL = PAGES + DIR + "/global_blacklist.txt";
   var TOKEN_KEY = "paradise.blacklist.token";   // shared: one token drives both panels
 
+  // 'other' is the panel this one offers a jump to, and it is deliberately
+  // not symmetric. Community and branch are two halves of one arrangement and
+  // link to each other. Apex is a venue's own list, kept apart on purpose: it
+  // links nowhere, so nobody standing in front of it can wander into somebody
+  // else's blacklist and edit that instead.
   var LISTS = {
-    blacklist_global_community: { label: "COMMUNITY", other: "blacklist_global_branch" },
-    blacklist_global_branch:    { label: "BRANCH",    other: "blacklist_global_community" }
+    blacklist_global_community: { label: "COMMUNITY", scope: "community", other: "blacklist_global_branch" },
+    blacklist_global_branch:    { label: "BRANCH",    scope: "branch",    other: "blacklist_global_community" },
+    blacklist_global_apex:      { label: "APEX",      scope: "apex",      other: null }
   };
 
   var SLUG = DIR.split("/").pop();
-  var INFO = LISTS[SLUG] || { label: SLUG.toUpperCase(), other: null };
+  var INFO = LISTS[SLUG] || {
+    label: SLUG.replace(/^blacklist_global_/, "").toUpperCase(),
+    scope: "community",
+    other: null
+  };
 
   var USER_ID_RE = /usr_[0-9A-Za-z_-]{4,}/;
 
@@ -1197,8 +1209,8 @@
 
   // ---------- boot ----------
   // Scope colour comes from which folder this copy sits in, same as everything
-  // else about it, so the two panels can never end up wearing each other.
-  document.documentElement.setAttribute("data-scope", SLUG === "blacklist_global_branch" ? "branch" : "community");
+  // else about it, so two panels can never end up wearing each other.
+  document.documentElement.setAttribute("data-scope", INFO.scope);
 
   el("kUnit").textContent = INFO.label;
   el("scopeName").textContent = INFO.label;
